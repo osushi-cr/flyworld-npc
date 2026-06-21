@@ -36,6 +36,33 @@ def test_wall_collision_becomes_invalid_wait():
     assert result.reward == env.config.rewards.survival + env.config.rewards.invalid_action
 
 
+def test_wait_is_penalized_when_walkable_move_exists():
+    env = make_env()
+    env.reset(seed=21)
+    env.set_agent_position_for_test((10, 10))
+    env.grid[9:12, 9:12] = int(Tile.EMPTY)
+
+    result = env.step(Action.WAIT)
+
+    assert result.info["purposeless_wait"] is True
+    assert result.reward == (
+        env.config.rewards.survival + env.config.rewards.purposeless_wait
+    )
+
+
+def test_wait_is_not_penalized_when_agent_is_trapped():
+    env = make_env()
+    env.reset(seed=22)
+    env.set_agent_position_for_test((10, 10))
+    for position in ((9, 10), (11, 10), (10, 9), (10, 11)):
+        env.grid[position] = int(Tile.OBSTACLE)
+
+    result = env.step(Action.WAIT)
+
+    assert result.info["purposeless_wait"] is False
+    assert result.reward == env.config.rewards.survival
+
+
 def test_episode_ends_at_two_thousand_steps():
     env = make_env()
     env.reset(seed=5)

@@ -31,7 +31,7 @@ from flyworld.types import Action
 from flyworld.types import Tile
 
 
-MODEL_NAMES = ("flyworld", "lstm", "transformer")
+MODEL_NAMES = ("flyworld", "flyworld_compact", "lstm", "transformer")
 SCENARIOS = [
     "known",
     "unseen",
@@ -407,7 +407,7 @@ def run_evaluation(
                 raise
 
     raw_results = []
-    for name in ["flyworld", "lstm", "transformer", "rule"]:
+    for name in [*MODEL_NAMES, "rule"]:
         for scenario in SCENARIOS:
             for seed in seeds:
                 for episode in range(episodes):
@@ -469,7 +469,7 @@ def run_evaluation(
                             stream.write(json.dumps(failure) + "\n")
 
     models = {}
-    for name in ["flyworld", "lstm", "transformer", "rule"]:
+    for name in [*MODEL_NAMES, "rule"]:
         rows = [row for row in raw_results if row["model"] == name]
         survival = aggregate_seeds([row["survival_steps"] for row in rows])
         returns = aggregate_seeds([row["return"] for row in rows])
@@ -568,12 +568,15 @@ def run_evaluation(
     )
     baseline_model = models[baseline_name]
     verdict = evaluate_success_criteria(
-        flyworld={
+        matched={
             "survival": models["flyworld"]["survival"]["mean"],
-            "unseen_survival": models["flyworld"]["unseen_survival"]["mean"],
-            "ops": models["flyworld"]["operations"],
-            "params": models["flyworld"]["parameters"],
-            "adapt_steps": models["flyworld"]["adaptation_steps"],
+        },
+        compact={
+            "survival": models["flyworld_compact"]["survival"]["mean"],
+            "unseen_survival": models["flyworld_compact"]["unseen_survival"]["mean"],
+            "ops": models["flyworld_compact"]["operations"],
+            "params": models["flyworld_compact"]["parameters"],
+            "adapt_steps": models["flyworld_compact"]["adaptation_steps"],
         },
         baseline={
             "survival": baseline_model["survival"]["mean"],

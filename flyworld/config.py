@@ -11,6 +11,7 @@ class RewardConfig:
     injury: float
     death: float
     invalid_action: float
+    purposeless_wait: float
 
 
 @dataclass(frozen=True)

@@ -45,6 +45,7 @@ class FlyWorldEnv:
         return self._observation()
 
     def step(self, action: Action) -> StepResult:
+        purposeless_wait = action == Action.WAIT and self._has_walkable_neighbor()
         invalid = not self._apply_action(action)
         self.steps += 1
         self.hunger = min(1.0, self.hunger + 0.002)
@@ -61,6 +62,8 @@ class FlyWorldEnv:
         self.pending_recovery_reward = 0.0
         if invalid:
             reward += self.config.rewards.invalid_action
+        if purposeless_wait:
+            reward += self.config.rewards.purposeless_wait
         if injured:
             reward += self.config.rewards.injury
         if dead:
@@ -72,7 +75,11 @@ class FlyWorldEnv:
             reward=reward,
             terminated=dead,
             truncated=self.steps >= self.config.max_steps and not dead,
-            info={"invalid_action": invalid, "injured": injured},
+            info={
+                "invalid_action": invalid,
+                "injured": injured,
+                "purposeless_wait": purposeless_wait,
+            },
         )
 
     def apply_shift(self, name: str) -> None:
@@ -207,6 +214,13 @@ class FlyWorldEnv:
             0 <= row < self.config.height
             and 0 <= column < self.config.width
             and self.grid[row, column] != int(Tile.OBSTACLE)
+        )
+
+    def _has_walkable_neighbor(self) -> bool:
+        row, column = self.agent_position
+        return any(
+            self._is_walkable((row + delta_row, column + delta_column))
+            for delta_row, delta_column in [(-1, 0), (1, 0), (0, -1), (0, 1)]
         )
 
     def _is_night(self) -> bool:

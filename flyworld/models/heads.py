@@ -29,6 +29,37 @@ class PredictionHeads(nn.Module):
         )
 
 
+class FactorizedPredictionHeads(nn.Module):
+    def __init__(self, latent_size: int, cell_size: int):
+        super().__init__()
+        self.tile_context = nn.Linear(latent_size, cell_size)
+        self.tile_positions = nn.Parameter(torch.zeros(5 * 5, cell_size))
+        self.tile_classifier = nn.Linear(cell_size, 7)
+        self.internal = nn.Linear(latent_size, 5)
+        self.reward = nn.Linear(latent_size, 1)
+        self.death = nn.Linear(latent_size, 1)
+
+    def forward(
+        self,
+        latent: torch.Tensor,
+        state: WorldModelState | None = None,
+    ) -> WorldModelOutput:
+        batch, sequence, _ = latent.shape
+        cell_context = torch.tanh(self.tile_context(latent)).unsqueeze(-2)
+        cells = cell_context + self.tile_positions
+        tiles = self.tile_classifier(cells)
+        return WorldModelOutput(
+            latent=latent,
+            next_tiles_logits=tiles.permute(0, 1, 3, 2).reshape(
+                batch, sequence, 7, 5, 5
+            ),
+            next_internal=torch.sigmoid(self.internal(latent)),
+            reward=self.reward(latent).squeeze(-1),
+            death_risk_logits=self.death(latent).squeeze(-1),
+            state=state or WorldModelState(()),
+        )
+
+
 def world_model_loss(
     output: WorldModelOutput, batch: dict[str, torch.Tensor]
 ) -> dict[str, torch.Tensor]:

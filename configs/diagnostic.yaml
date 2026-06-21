@@ -1,0 +1,12 @@
+seeds: [0]
+minimum_seeds: 1
+collection_episodes: 10
+pretrain_updates: 50
+policy_rollout_steps: 64
+policy_updates: 2
+evaluation_episodes: 1
+max_steps: 128
+adaptation_rollout_steps: 64
+adaptation_max_updates: 1
+policy_dir: policies
+minimum_free_disk_gb: 2.0

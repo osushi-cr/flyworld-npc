@@ -9,7 +9,7 @@ import time
 import yaml
 
 
-MODELS = ("flyworld", "lstm", "transformer")
+MODELS = ("flyworld", "flyworld_compact", "lstm", "transformer")
 
 
 def run(command: list[str], cwd: Path) -> None:

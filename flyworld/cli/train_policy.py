@@ -17,7 +17,7 @@ from flyworld.training.ppo import (
 )
 
 
-MODEL_NAMES = ("flyworld", "lstm", "transformer")
+MODEL_NAMES = ("flyworld", "flyworld_compact", "lstm", "transformer")
 
 
 def parse_bool(value: str) -> bool:

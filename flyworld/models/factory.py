@@ -27,5 +27,24 @@ def create_world_model(
         )
     if name == "flyworld":
         values = config["flyworld"]
-        return FlyWorldModel(density=1.0 - values["sparsity"])
+        return FlyWorldModel(
+            density=1.0 - values["sparsity"],
+            perception_size=values["perception_size"],
+            fast_state_size=values["fast_state_size"],
+            slow_state_size=values["slow_state_size"],
+            value_size=values["value_size"],
+            latent_size=config["latent_size"],
+        )
+    if name == "flyworld_compact":
+        values = config["flyworld_compact"]
+        return FlyWorldModel(
+            density=1.0 - values["sparsity"],
+            perception_size=values["perception_size"],
+            fast_state_size=values["fast_state_size"],
+            slow_state_size=values["slow_state_size"],
+            value_size=values["value_size"],
+            latent_size=config["latent_size"],
+            policy_value_size=values["policy_value_size"],
+            factorized_head_size=values["factorized_head_size"],
+        )
     raise ValueError(f"unknown model: {name}")

@@ -3,7 +3,11 @@ import torch
 
 from flyworld.models.base import WorldModelOutput
 from flyworld.models.flyworld import FlyWorldModel
-from flyworld.models.heads import PredictionHeads, world_model_loss
+from flyworld.models.heads import (
+    FactorizedPredictionHeads,
+    PredictionHeads,
+    world_model_loss,
+)
 from flyworld.models.lstm import LSTMWorldModel
 from flyworld.models.transformer import TransformerWorldModel
 from flyworld.models.factory import create_world_model
@@ -24,6 +28,16 @@ def make_zero_batch(batch: int, sequence: int):
 
 def test_prediction_heads_return_all_spec_targets():
     heads = PredictionHeads(latent_size=64)
+    output = heads(torch.zeros(2, 3, 64))
+    assert isinstance(output, WorldModelOutput)
+    assert output.next_tiles_logits.shape == (2, 3, 7, 5, 5)
+    assert output.next_internal.shape == (2, 3, 5)
+    assert output.reward.shape == (2, 3)
+    assert output.death_risk_logits.shape == (2, 3)
+
+
+def test_factorized_prediction_heads_return_all_spec_targets():
+    heads = FactorizedPredictionHeads(latent_size=64, cell_size=16)
     output = heads(torch.zeros(2, 3, 64))
     assert isinstance(output, WorldModelOutput)
     assert output.next_tiles_logits.shape == (2, 3, 7, 5, 5)
@@ -73,6 +87,27 @@ def test_default_models_share_five_percent_parameter_budget():
     validate_parameter_budget(counts, tolerance=0.05)
 
 
+def test_compact_flyworld_uses_at_most_thirty_percent_of_baseline_parameters():
+    compact = count_trainable_parameters(create_world_model("flyworld_compact"))
+    baseline = max(
+        count_trainable_parameters(LSTMWorldModel()),
+        count_trainable_parameters(TransformerWorldModel()),
+    )
+    assert compact <= 0.30 * baseline
+
+
+def test_compact_flyworld_implements_common_shapes():
+    model = create_world_model("flyworld_compact")
+    output = model(
+        tiles=torch.zeros(2, 4, 7, 5, 5),
+        internal=torch.zeros(2, 4, 5),
+        actions=torch.zeros(2, 4, dtype=torch.long),
+    )
+    assert output.latent.shape == (2, 4, 64)
+    assert output.next_tiles_logits.shape == (2, 4, 7, 5, 5)
+    assert model.policy_logits(output.latent).shape == (2, 4, 8)
+
+
 @pytest.mark.parametrize(
     "model_cls",
     [LSTMWorldModel, TransformerWorldModel, FlyWorldModel],
@@ -94,3 +129,6 @@ def test_model_factory_uses_checked_in_model_config():
         create_world_model("flyworld").fast_update.mask.float().mean().item()
         - 0.25
     ) <= 0.03
+    compact = create_world_model("flyworld_compact")
+    assert compact.fast_update.out_features == 8
+    assert isinstance(compact.heads, FactorizedPredictionHeads)

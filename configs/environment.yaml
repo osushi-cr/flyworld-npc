@@ -10,3 +10,4 @@ rewards:
   injury: -0.5
   death: -1.0
   invalid_action: -0.02
+  purposeless_wait: -0.02

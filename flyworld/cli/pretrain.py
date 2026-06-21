@@ -12,7 +12,7 @@ from flyworld.seed import set_global_seed
 from flyworld.training.pretrain import EarlyStopping, evaluate_epoch, train_epoch
 
 
-MODEL_NAMES = ("flyworld", "lstm", "transformer")
+MODEL_NAMES = ("flyworld", "flyworld_compact", "lstm", "transformer")
 
 
 def main() -> None:

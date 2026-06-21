@@ -20,8 +20,11 @@ def test_aggregate_seeds_reports_mean_variance_and_ci():
 
 def test_success_gate_requires_survival_and_two_efficiency_wins():
     verdict = evaluate_success_criteria(
-        flyworld={
+        matched={
             "survival": 95,
+        },
+        compact={
+            "survival": 96,
             "unseen_survival": 95,
             "ops": 40,
             "params": 25,
@@ -36,7 +39,31 @@ def test_success_gate_requires_survival_and_two_efficiency_wins():
         rule_survival=90,
     )
     assert verdict.phase2_ready is True
+    assert verdict.survival_pass is True
+    assert verdict.compact_survival_pass is True
     assert verdict.efficiency_conditions_met == 3
+
+
+def test_success_gate_rejects_compact_model_below_performance_target():
+    verdict = evaluate_success_criteria(
+        matched={"survival": 99},
+        compact={
+            "survival": 80,
+            "unseen_survival": 95,
+            "ops": 40,
+            "params": 25,
+            "adapt_steps": 45,
+        },
+        baseline={
+            "survival": 100,
+            "ops": 100,
+            "params": 100,
+            "adapt_steps": 100,
+        },
+        rule_survival=90,
+    )
+    assert verdict.phase2_ready is False
+    assert verdict.compact_survival_pass is False
 
 
 def test_end_to_end_smoke_run(tmp_path):
@@ -62,7 +89,13 @@ def test_end_to_end_smoke_run(tmp_path):
     assert (tmp_path / "phase-gate.json").exists()
     assert (tmp_path / "failures.jsonl").exists()
     summary = json.loads((tmp_path / "summary.json").read_text())
-    assert set(summary["models"]) == {"flyworld", "lstm", "transformer", "rule"}
+    assert set(summary["models"]) == {
+        "flyworld",
+        "flyworld_compact",
+        "lstm",
+        "transformer",
+        "rule",
+    }
     assert "Phase 1 smoke evaluation complete" in result.stdout
 
 

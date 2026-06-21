@@ -2,7 +2,7 @@ import torch
 from torch import nn
 
 from .base import WorldModelState
-from .heads import PredictionHeads
+from .heads import FactorizedPredictionHeads, PredictionHeads
 
 
 class MaskedLinear(nn.Linear):
@@ -49,43 +49,64 @@ class FlyWorldModel(nn.Module):
         inhibition_enabled: bool = True,
         fast_update_rate: float = 0.65,
         slow_update_rate: float = 0.05,
+        perception_size: int = 32,
+        fast_state_size: int = 32,
+        slow_state_size: int = 32,
+        value_size: int = 16,
+        latent_size: int = 64,
+        policy_value_size: int = 16,
+        factorized_head_size: int | None = None,
     ):
         super().__init__()
         self.use_recurrence = use_recurrence
         self.inhibition_enabled = inhibition_enabled
         self.fast_update_rate = fast_update_rate
         self.slow_update_rate = slow_update_rate
+        self.fast_state_size = fast_state_size
+        self.slow_state_size = slow_state_size
         self.perception = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(7 * 5 * 5, 32),
+            nn.Linear(7 * 5 * 5, perception_size),
             nn.ReLU(),
         )
-        recurrent_input = 32 + 5 + 32 + 32
+        recurrent_input = (
+            perception_size + 5 + fast_state_size + slow_state_size
+        )
         self.fast_update = MaskedLinear(
             recurrent_input,
-            32,
-            deterministic_mask(32, recurrent_input, density, 1),
-            dale_signs(32, recurrent_input),
+            fast_state_size,
+            deterministic_mask(fast_state_size, recurrent_input, density, 1),
+            dale_signs(fast_state_size, recurrent_input),
         )
         self.slow_update = MaskedLinear(
             recurrent_input,
-            32,
-            deterministic_mask(32, recurrent_input, density, 2),
-            dale_signs(32, recurrent_input),
+            slow_state_size,
+            deterministic_mask(slow_state_size, recurrent_input, density, 2),
+            dale_signs(slow_state_size, recurrent_input),
         )
-        self.value = nn.Sequential(nn.Linear(64, 16), nn.Tanh())
-        self.latent_projection = nn.Linear(32 + 32 + 16, 64)
-        self.prediction_action = nn.Embedding(8, 64)
-        self.policy_value = nn.Sequential(nn.Linear(64, 16), nn.Tanh())
+        state_size = fast_state_size + slow_state_size
+        self.value = nn.Sequential(nn.Linear(state_size, value_size), nn.Tanh())
+        self.latent_projection = nn.Linear(
+            state_size + value_size, latent_size
+        )
+        self.prediction_action = nn.Embedding(8, latent_size)
+        self.policy_value = nn.Sequential(
+            nn.Linear(latent_size, policy_value_size), nn.Tanh()
+        )
         self.inhibition = nn.Parameter(torch.full((8, 8), -0.1))
-        self.action_readout = nn.Linear(16, 8)
-        self.heads = PredictionHeads(64)
+        self.action_readout = nn.Linear(policy_value_size, 8)
+        if factorized_head_size is None:
+            self.heads = PredictionHeads(latent_size)
+        else:
+            self.heads = FactorizedPredictionHeads(
+                latent_size, factorized_head_size
+            )
 
     def initial_state(self, batch_size, device):
         return WorldModelState(
             (
-                torch.zeros(batch_size, 32, device=device),
-                torch.zeros(batch_size, 32, device=device),
+                torch.zeros(batch_size, self.fast_state_size, device=device),
+                torch.zeros(batch_size, self.slow_state_size, device=device),
             )
         )
 

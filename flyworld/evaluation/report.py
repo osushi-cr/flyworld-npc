@@ -16,6 +16,7 @@ class AggregateSummary:
 @dataclass(frozen=True)
 class PhaseGateVerdict:
     survival_pass: bool
+    compact_survival_pass: bool
     efficiency_conditions_met: int
     unseen_rule_pass: bool
     phase2_ready: bool
@@ -37,28 +38,39 @@ def aggregate_seeds(values: list[float]) -> AggregateSummary:
 
 
 def evaluate_success_criteria(
-    flyworld: dict[str, float],
+    matched: dict[str, float],
+    compact: dict[str, float],
     baseline: dict[str, float],
     rule_survival: float,
 ) -> PhaseGateVerdict:
-    survival_pass = flyworld["survival"] >= 0.95 * baseline["survival"]
+    survival_pass = matched["survival"] >= 0.95 * baseline["survival"]
+    compact_survival_pass = (
+        compact["survival"] >= 0.95 * baseline["survival"]
+    )
     efficiency = [
-        flyworld["ops"] <= 0.5 * baseline["ops"],
-        flyworld["params"] <= 0.3 * baseline["params"],
-        flyworld["adapt_steps"] <= 0.5 * baseline["adapt_steps"],
+        compact["ops"] <= 0.5 * baseline["ops"],
+        compact["params"] <= 0.3 * baseline["params"],
+        compact["adapt_steps"] <= 0.5 * baseline["adapt_steps"],
     ]
-    unseen_rule_pass = flyworld.get(
-        "unseen_survival", flyworld["survival"]
+    unseen_rule_pass = compact.get(
+        "unseen_survival", compact["survival"]
     ) >= rule_survival
     count = sum(efficiency)
-    phase2_ready = survival_pass and count >= 2 and unseen_rule_pass
+    phase2_ready = (
+        survival_pass
+        and compact_survival_pass
+        and count >= 2
+        and unseen_rule_pass
+    )
     reasons = [
-        f"survival_pass={survival_pass}",
+        f"matched_survival_pass={survival_pass}",
+        f"compact_survival_pass={compact_survival_pass}",
         f"efficiency_conditions_met={count}",
         f"unseen_rule_pass={unseen_rule_pass}",
     ]
     return PhaseGateVerdict(
         survival_pass=survival_pass,
+        compact_survival_pass=compact_survival_pass,
         efficiency_conditions_met=count,
         unseen_rule_pass=unseen_rule_pass,
         phase2_ready=phase2_ready,
