@@ -5,6 +5,7 @@ from flyworld.models.base import WorldModelOutput
 from flyworld.models.flyworld import FlyWorldModel
 from flyworld.models.heads import (
     FactorizedPredictionHeads,
+    LowRankPredictionHeads,
     PredictionHeads,
     world_model_loss,
 )
@@ -38,6 +39,16 @@ def test_prediction_heads_return_all_spec_targets():
 
 def test_factorized_prediction_heads_return_all_spec_targets():
     heads = FactorizedPredictionHeads(latent_size=64, cell_size=16)
+    output = heads(torch.zeros(2, 3, 64))
+    assert isinstance(output, WorldModelOutput)
+    assert output.next_tiles_logits.shape == (2, 3, 7, 5, 5)
+    assert output.next_internal.shape == (2, 3, 5)
+    assert output.reward.shape == (2, 3)
+    assert output.death_risk_logits.shape == (2, 3)
+
+
+def test_low_rank_prediction_heads_return_all_spec_targets():
+    heads = LowRankPredictionHeads(latent_size=64, rank=15)
     output = heads(torch.zeros(2, 3, 64))
     assert isinstance(output, WorldModelOutput)
     assert output.next_tiles_logits.shape == (2, 3, 7, 5, 5)
@@ -106,6 +117,13 @@ def test_compact_flyworld_implements_common_shapes():
     assert output.latent.shape == (2, 4, 64)
     assert output.next_tiles_logits.shape == (2, 4, 7, 5, 5)
     assert model.policy_logits(output.latent).shape == (2, 4, 8)
+
+
+def test_low_rank_compact_model_stays_within_diagnostic_budget():
+    model = create_world_model("flyworld_compact_low_rank")
+    assert count_trainable_parameters(model) == 9466
+    assert count_trainable_parameters(model) <= 9623
+    assert isinstance(model.heads, LowRankPredictionHeads)
 
 
 @pytest.mark.parametrize(

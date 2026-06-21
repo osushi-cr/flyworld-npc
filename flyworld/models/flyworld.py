@@ -2,7 +2,11 @@ import torch
 from torch import nn
 
 from .base import WorldModelState
-from .heads import FactorizedPredictionHeads, PredictionHeads
+from .heads import (
+    FactorizedPredictionHeads,
+    LowRankPredictionHeads,
+    PredictionHeads,
+)
 
 
 class MaskedLinear(nn.Linear):
@@ -56,6 +60,7 @@ class FlyWorldModel(nn.Module):
         latent_size: int = 64,
         policy_value_size: int = 16,
         factorized_head_size: int | None = None,
+        low_rank_head_rank: int | None = None,
     ):
         super().__init__()
         self.use_recurrence = use_recurrence
@@ -95,12 +100,14 @@ class FlyWorldModel(nn.Module):
         )
         self.inhibition = nn.Parameter(torch.full((8, 8), -0.1))
         self.action_readout = nn.Linear(policy_value_size, 8)
-        if factorized_head_size is None:
-            self.heads = PredictionHeads(latent_size)
-        else:
+        if low_rank_head_rank is not None:
+            self.heads = LowRankPredictionHeads(latent_size, low_rank_head_rank)
+        elif factorized_head_size is not None:
             self.heads = FactorizedPredictionHeads(
                 latent_size, factorized_head_size
             )
+        else:
+            self.heads = PredictionHeads(latent_size)
 
     def initial_state(self, batch_size, device):
         return WorldModelState(

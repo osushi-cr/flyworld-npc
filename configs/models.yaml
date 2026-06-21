@@ -26,3 +26,11 @@ flyworld_compact:
   policy_value_size: 8
   factorized_head_size: 16
   sparsity: 0.75
+flyworld_compact_low_rank:
+  perception_size: 12
+  fast_state_size: 8
+  slow_state_size: 8
+  value_size: 4
+  policy_value_size: 8
+  low_rank_head_rank: 15
+  sparsity: 0.75

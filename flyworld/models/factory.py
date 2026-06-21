@@ -47,4 +47,16 @@ def create_world_model(
             policy_value_size=values["policy_value_size"],
             factorized_head_size=values["factorized_head_size"],
         )
+    if name == "flyworld_compact_low_rank":
+        values = config["flyworld_compact_low_rank"]
+        return FlyWorldModel(
+            density=1.0 - values["sparsity"],
+            perception_size=values["perception_size"],
+            fast_state_size=values["fast_state_size"],
+            slow_state_size=values["slow_state_size"],
+            value_size=values["value_size"],
+            latent_size=config["latent_size"],
+            policy_value_size=values["policy_value_size"],
+            low_rank_head_rank=values["low_rank_head_rank"],
+        )
     raise ValueError(f"unknown model: {name}")

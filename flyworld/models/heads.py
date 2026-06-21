@@ -60,6 +60,36 @@ class FactorizedPredictionHeads(nn.Module):
         )
 
 
+class LowRankPredictionHeads(nn.Module):
+    def __init__(self, latent_size: int, rank: int):
+        super().__init__()
+        self.tiles = nn.Sequential(
+            nn.Linear(latent_size, rank),
+            nn.Tanh(),
+            nn.Linear(rank, 7 * 5 * 5),
+        )
+        self.internal = nn.Linear(latent_size, 5)
+        self.reward = nn.Linear(latent_size, 1)
+        self.death = nn.Linear(latent_size, 1)
+
+    def forward(
+        self,
+        latent: torch.Tensor,
+        state: WorldModelState | None = None,
+    ) -> WorldModelOutput:
+        batch, sequence, _ = latent.shape
+        return WorldModelOutput(
+            latent=latent,
+            next_tiles_logits=self.tiles(latent).view(
+                batch, sequence, 7, 5, 5
+            ),
+            next_internal=torch.sigmoid(self.internal(latent)),
+            reward=self.reward(latent).squeeze(-1),
+            death_risk_logits=self.death(latent).squeeze(-1),
+            state=state or WorldModelState(()),
+        )
+
+
 def world_model_loss(
     output: WorldModelOutput, batch: dict[str, torch.Tensor]
 ) -> dict[str, torch.Tensor]:
