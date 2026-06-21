@@ -97,3 +97,14 @@ python3 -m flyworld.cli.run_decoder_diagnostic \
 
 同一dataset・seed・300 updatesでfactorized decoderとrank-15直接decoderを
 比較します。policy学習と環境評価は実行しません。
+
+## 予防的食事A/B診断
+
+```bash
+python3 -m flyworld.cli.run_preventive_eating_diagnostic \
+  --config configs/preventive-eating-diagnostic.yaml \
+  --output /tmp/flyworld-preventive-eating-diagnostic
+```
+
+同一のcompact世界モデルとpolicy初期化から、学習時のみ`+0.10`の予防的食事
+bonusを加えたTreatmentを比較します。評価時の環境報酬は変更しません。

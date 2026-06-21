@@ -1,0 +1,11 @@
+seed: 0
+collection_episodes: 60
+pretrain_updates: 300
+policy_rollout_steps: 256
+policy_updates: 8
+required_updates: 8
+preventive_eating_bonus: 0.10
+evaluation_episodes: 5
+max_steps: 512
+minimum_improvement: 0.20
+minimum_free_disk_gb: 2.0
