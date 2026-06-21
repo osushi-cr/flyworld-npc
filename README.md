@@ -86,3 +86,14 @@ python3 -m flyworld.cli.run_experiment \
 ```
 
 中間チェックポイントは方策へ取り込んだ後に削除し、成果物容量を抑えます。
+
+## Compact decoder診断
+
+```bash
+python3 -m flyworld.cli.run_decoder_diagnostic \
+  --config configs/decoder-diagnostic.yaml \
+  --output /tmp/flyworld-decoder-diagnostic
+```
+
+同一dataset・seed・300 updatesでfactorized decoderとrank-15直接decoderを
+比較します。policy学習と環境評価は実行しません。

@@ -1,3 +1,7 @@
+import json
+import subprocess
+import sys
+
 import pytest
 
 from flyworld.evaluation.decoder_diagnostic import (
@@ -37,3 +41,43 @@ def test_decoder_diagnostic_rejects_wrong_updates_or_parameter_excess():
     assert verdict.updates_pass is False
     assert verdict.parameter_pass is False
     assert verdict.passed is False
+
+
+def test_decoder_diagnostic_runner_writes_verdict_and_removes_checkpoints(
+    tmp_path,
+):
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        "\n".join(
+            [
+                "seed: 0",
+                "collection_episodes: 3",
+                "pretrain_updates: 2",
+                "required_updates: 2",
+                "parameter_limit: 9623",
+                "minimum_improvement: -1.0",
+                "minimum_free_disk_gb: 0.0",
+            ]
+        )
+    )
+    output = tmp_path / "output"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "flyworld.cli.run_decoder_diagnostic",
+            "--config",
+            str(config),
+            "--output",
+            str(output),
+        ],
+        check=True,
+    )
+    result = json.loads((output / "result.json").read_text())
+    assert set(result["models"]) == {
+        "flyworld_compact",
+        "flyworld_compact_low_rank",
+    }
+    assert (output / "report.md").exists()
+    assert (output / "manifest.json").exists()
+    assert not list(output.rglob("*.pt"))
