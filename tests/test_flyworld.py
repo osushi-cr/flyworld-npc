@@ -1,6 +1,6 @@
 import torch
 
-from flyworld.models.flyworld import FlyWorldModel, MaskedLinear
+from flyworld.models.flyworld import FlyWorldModel, MaskedLinear, build_ablation
 
 
 def test_masked_linear_keeps_forbidden_weights_zero():
@@ -34,3 +34,28 @@ def test_connection_graph_reports_expected_sparse_density():
     graph = FlyWorldModel().connection_graph()
     assert abs(graph["fast_mask_density"] - 0.25) <= 0.03
     assert abs(graph["slow_mask_density"] - 0.25) <= 0.03
+
+
+def test_dense_ablation_only_changes_masks():
+    model = build_ablation("dense")
+    assert model.fast_update.mask.min().item() == 1.0
+    assert model.slow_update.mask.min().item() == 1.0
+    assert model.fast_update_rate == 0.65
+    assert model.slow_update_rate == 0.05
+
+
+def test_no_recurrence_ablation_sets_flag():
+    model = build_ablation("no_recurrence")
+    assert model.use_recurrence is False
+    assert model.inhibition_enabled is True
+
+
+def test_no_inhibition_ablation_disables_competition():
+    model = build_ablation("no_inhibition")
+    assert model.inhibition_enabled is False
+    assert model.use_recurrence is True
+
+
+def test_single_timescale_ablation_equalizes_update_rates():
+    model = build_ablation("single_timescale")
+    assert model.fast_update_rate == model.slow_update_rate == 0.65

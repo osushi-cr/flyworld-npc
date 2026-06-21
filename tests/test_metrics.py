@@ -1,7 +1,14 @@
 import numpy as np
+import pytest
+import torch
 
 from flyworld.environment import Observation
 from flyworld.evaluation.metrics import EpisodeTrace, summarize_behavior
+from flyworld.evaluation.profiler import (
+    profile_inference,
+    validate_parameter_budget,
+)
+from flyworld.models.lstm import LSTMWorldModel
 from flyworld.policies import RuleBasedPolicy
 from flyworld.types import Action, AgentState, Tile
 
@@ -42,3 +49,22 @@ def test_rule_policy_eats_needed_food_underfoot():
         AgentState(0.6, 0.8, 0.0, 0.1, int(Action.WAIT)),
     )
     assert RuleBasedPolicy(seed=0).act(observation) == Action.EAT
+
+
+def test_parameter_budget_rejects_more_than_five_percent_difference():
+    with pytest.raises(ValueError, match="parameter budget"):
+        validate_parameter_budget({"flyworld": 100, "lstm": 106}, tolerance=0.05)
+
+
+def test_profile_reports_latency_memory_and_operations():
+    batch = (
+        torch.zeros(1, 4, 7, 5, 5),
+        torch.zeros(1, 4, 5),
+        torch.zeros(1, 4, dtype=torch.long),
+    )
+    result = profile_inference(
+        LSTMWorldModel(), batch, warmup=1, iterations=2
+    )
+    assert result.mean_latency_ms > 0
+    assert result.peak_memory_bytes >= 0
+    assert result.operations > 0

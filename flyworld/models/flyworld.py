@@ -24,8 +24,19 @@ def deterministic_mask(
 
 
 class FlyWorldModel(nn.Module):
-    def __init__(self):
+    def __init__(
+        self,
+        density: float = 0.25,
+        use_recurrence: bool = True,
+        inhibition_enabled: bool = True,
+        fast_update_rate: float = 0.65,
+        slow_update_rate: float = 0.05,
+    ):
         super().__init__()
+        self.use_recurrence = use_recurrence
+        self.inhibition_enabled = inhibition_enabled
+        self.fast_update_rate = fast_update_rate
+        self.slow_update_rate = slow_update_rate
         self.perception = nn.Sequential(
             nn.Flatten(),
             nn.Linear(7 * 5 * 5, 32),
@@ -36,12 +47,12 @@ class FlyWorldModel(nn.Module):
         self.fast_update = MaskedLinear(
             recurrent_input,
             32,
-            deterministic_mask(32, recurrent_input, 0.25, 1),
+            deterministic_mask(32, recurrent_input, density, 1),
         )
         self.slow_update = MaskedLinear(
             recurrent_input,
             32,
-            deterministic_mask(32, recurrent_input, 0.25, 2),
+            deterministic_mask(32, recurrent_input, density, 2),
         )
         self.value = nn.Sequential(nn.Linear(64, 16), nn.Tanh())
         self.latent_projection = nn.Linear(32 + 32 + 16, 64)
@@ -61,6 +72,8 @@ class FlyWorldModel(nn.Module):
     def policy_logits(self, latent: torch.Tensor) -> torch.Tensor:
         value = self.policy_value(latent)
         raw = self.action_readout(value)
+        if not self.inhibition_enabled:
+            return raw
         inhibitory = torch.softmax(raw, dim=-1) @ self.inhibition.abs()
         return raw - inhibitory
 
@@ -70,6 +83,9 @@ class FlyWorldModel(nn.Module):
         fast, slow = state.tensors
         latents = []
         for step in range(sequence):
+            if not self.use_recurrence:
+                fast = torch.zeros_like(fast)
+                slow = torch.zeros_like(slow)
             perception = self.perception(tiles[:, step])
             joined = torch.cat(
                 [
@@ -83,8 +99,14 @@ class FlyWorldModel(nn.Module):
             )
             fast_candidate = torch.tanh(self.fast_update(joined))
             slow_candidate = torch.tanh(self.slow_update(joined))
-            fast = 0.35 * fast + 0.65 * fast_candidate
-            slow = 0.95 * slow + 0.05 * slow_candidate
+            fast = (
+                (1.0 - self.fast_update_rate) * fast
+                + self.fast_update_rate * fast_candidate
+            )
+            slow = (
+                (1.0 - self.slow_update_rate) * slow
+                + self.slow_update_rate * slow_candidate
+            )
             value = self.value(torch.cat([fast, slow], dim=-1))
             latents.append(
                 self.latent_projection(torch.cat([fast, slow, value], dim=-1))
@@ -103,7 +125,22 @@ class FlyWorldModel(nn.Module):
             ],
             "fast_mask_density": float(self.fast_update.mask.mean()),
             "slow_mask_density": float(self.slow_update.mask.mean()),
-            "fast_update_rate": 0.65,
-            "slow_update_rate": 0.05,
-            "inhibitory_edges": int(self.inhibition.numel()),
+            "fast_update_rate": self.fast_update_rate,
+            "slow_update_rate": self.slow_update_rate,
+            "inhibitory_edges": (
+                int(self.inhibition.numel()) if self.inhibition_enabled else 0
+            ),
+            "use_recurrence": self.use_recurrence,
         }
+
+
+def build_ablation(name: str) -> FlyWorldModel:
+    if name == "dense":
+        return FlyWorldModel(density=1.0)
+    if name == "no_recurrence":
+        return FlyWorldModel(use_recurrence=False)
+    if name == "no_inhibition":
+        return FlyWorldModel(inhibition_enabled=False)
+    if name == "single_timescale":
+        return FlyWorldModel(slow_update_rate=0.65)
+    raise ValueError(f"unknown ablation: {name}")
