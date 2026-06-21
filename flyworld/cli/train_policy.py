@@ -11,7 +11,12 @@ from flyworld.models.flyworld import FlyWorldModel
 from flyworld.models.lstm import LSTMWorldModel
 from flyworld.models.transformer import TransformerWorldModel
 from flyworld.seed import set_global_seed
-from flyworld.training.ppo import ActorCritic, collect_rollout, ppo_update
+from flyworld.training.ppo import (
+    ActorCritic,
+    collect_rollout,
+    freeze_world_model_for_policy,
+    ppo_update,
+)
 
 
 MODEL_FACTORIES = {
@@ -46,24 +51,29 @@ def main() -> None:
     if args.checkpoint:
         load_checkpoint(args.checkpoint, model, checkpoint_optimizer)
     if args.freeze_world_model:
-        for parameter in model.parameters():
-            parameter.requires_grad = False
+        freeze_world_model_for_policy(model)
     policy = ActorCritic(model, latent_size=64)
+    policy_optimizer = torch.optim.Adam(
+        [parameter for parameter in policy.parameters() if parameter.requires_grad],
+        lr=3e-4,
+    )
     env = FlyWorldEnv(load_environment_config(Path("configs/environment.yaml")))
     metrics = []
     for update in range(args.updates):
         rollout = collect_rollout(env, policy, model, args.rollout_steps)
-        record = {"update": update, **ppo_update(policy, rollout)}
+        record = {
+            "update": update,
+            **ppo_update(policy, rollout, optimizer=policy_optimizer),
+        }
         metrics.append(record)
-    policy_optimizer = torch.optim.Adam(
-        [parameter for parameter in policy.parameters() if parameter.requires_grad]
-    )
     save_checkpoint(
         args.output / "policy.pt",
         policy,
         policy_optimizer,
         epoch=args.updates,
-        environment_state={},
+        environment_state={
+            "training_environment_steps": args.updates * args.rollout_steps
+        },
     )
     (args.output / "metrics.json").write_text(json.dumps(metrics, indent=2))
     (args.output / "config.json").write_text(

@@ -2,9 +2,14 @@ import pytest
 import torch
 
 from flyworld.models.base import WorldModelOutput
+from flyworld.models.flyworld import FlyWorldModel
 from flyworld.models.heads import PredictionHeads, world_model_loss
 from flyworld.models.lstm import LSTMWorldModel
 from flyworld.models.transformer import TransformerWorldModel
+from flyworld.evaluation.profiler import (
+    count_trainable_parameters,
+    validate_parameter_budget,
+)
 
 
 def make_zero_batch(batch: int, sequence: int):
@@ -56,3 +61,12 @@ def test_transformer_is_causal():
     tiles[:, 3] = 1.0
     second = model(tiles, internal, actions).latent[:, :2]
     assert torch.allclose(first, second, atol=1e-6)
+
+
+def test_default_models_share_five_percent_parameter_budget():
+    counts = {
+        "flyworld": count_trainable_parameters(FlyWorldModel()),
+        "lstm": count_trainable_parameters(LSTMWorldModel()),
+        "transformer": count_trainable_parameters(TransformerWorldModel()),
+    }
+    validate_parameter_budget(counts, tolerance=0.05)

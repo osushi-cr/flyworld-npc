@@ -34,6 +34,8 @@ def test_connection_graph_reports_expected_sparse_density():
     graph = FlyWorldModel().connection_graph()
     assert abs(graph["fast_mask_density"] - 0.25) <= 0.03
     assert abs(graph["slow_mask_density"] - 0.25) <= 0.03
+    assert graph["excitatory_edges"] > 0
+    assert graph["inhibitory_edges"] > 0
 
 
 def test_dense_ablation_only_changes_masks():

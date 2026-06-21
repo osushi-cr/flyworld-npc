@@ -1,0 +1,63 @@
+import json
+import subprocess
+import sys
+
+from flyworld.evaluation.report import (
+    aggregate_seeds,
+    evaluate_success_criteria,
+)
+
+
+def test_aggregate_seeds_reports_mean_variance_and_ci():
+    summary = aggregate_seeds([10.0, 12.0, 14.0])
+    assert summary.mean == 12.0
+    assert summary.variance == 4.0
+    assert summary.ci95_low < 12.0 < summary.ci95_high
+
+
+def test_success_gate_requires_survival_and_two_efficiency_wins():
+    verdict = evaluate_success_criteria(
+        flyworld={
+            "survival": 95,
+            "unseen_survival": 95,
+            "ops": 40,
+            "params": 25,
+            "adapt_steps": 45,
+        },
+        baseline={
+            "survival": 100,
+            "ops": 100,
+            "params": 100,
+            "adapt_steps": 100,
+        },
+        rule_survival=90,
+    )
+    assert verdict.phase2_ready is True
+    assert verdict.efficiency_conditions_met == 3
+
+
+def test_end_to_end_smoke_run(tmp_path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "flyworld.cli.evaluate",
+            "--smoke",
+            "--seeds",
+            "0",
+            "--episodes",
+            "2",
+            "--output",
+            str(tmp_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert (tmp_path / "summary.json").exists()
+    assert (tmp_path / "report.md").exists()
+    assert (tmp_path / "phase-gate.json").exists()
+    assert (tmp_path / "failures.jsonl").exists()
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    assert set(summary["models"]) == {"flyworld", "lstm", "transformer", "rule"}
+    assert "Phase 1 smoke evaluation complete" in result.stdout

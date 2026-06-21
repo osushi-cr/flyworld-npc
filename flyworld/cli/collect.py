@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from flyworld.config import load_environment_config
+from flyworld.dataset import split_by_episode
 from flyworld.environment import FlyWorldEnv
 from flyworld.policies import ExplorationPolicy, RandomPolicy
 
@@ -66,6 +67,8 @@ def collect(episodes: int, output: Path, seed: int) -> None:
                 break
     output.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output, **{key: np.asarray(value) for key, value in records.items()})
+    if episodes >= 3:
+        split_by_episode(output, output.parent)
 
 
 def main() -> None:

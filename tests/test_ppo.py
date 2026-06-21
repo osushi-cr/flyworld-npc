@@ -1,7 +1,17 @@
 import torch
 
 from flyworld.models.lstm import LSTMWorldModel
-from flyworld.training.ppo import ActorCritic, RolloutBuffer, ppo_update
+from flyworld.models.transformer import TransformerWorldModel
+from flyworld.config import load_environment_config
+from flyworld.environment import FlyWorldEnv
+from flyworld.training.ppo import (
+    ActorCritic,
+    RolloutBuffer,
+    freeze_world_model_for_policy,
+    ppo_update,
+)
+from flyworld.training.ppo import collect_rollout
+from pathlib import Path
 
 
 def make_rollout():
@@ -31,3 +41,18 @@ def test_one_ppo_update_changes_policy_parameters():
         not torch.equal(old, new)
         for old, new in zip(before, policy.parameters())
     )
+
+
+def test_transformer_rollout_preserves_fixed_history_window():
+    model = TransformerWorldModel(history_length=4)
+    policy = ActorCritic(model, latent_size=64)
+    env = FlyWorldEnv(load_environment_config(Path("configs/environment.yaml")))
+    rollout = collect_rollout(env, policy, model, steps=6)
+    assert rollout.latents.shape == (6, 64)
+
+
+def test_freeze_world_model_keeps_policy_head_trainable():
+    model = LSTMWorldModel()
+    freeze_world_model_for_policy(model)
+    assert model.policy_head.weight.requires_grad is True
+    assert model.rnn.weight_ih_l0.requires_grad is False

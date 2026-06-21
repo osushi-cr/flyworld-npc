@@ -3,6 +3,7 @@ from pathlib import Path
 from flyworld.config import load_environment_config
 from flyworld.environment import FlyWorldEnv
 from flyworld.types import Action
+from flyworld.types import Tile
 
 
 def make_env():
@@ -45,3 +46,27 @@ def test_episode_ends_at_two_thousand_steps():
             break
     assert result is not None
     assert result.truncated or result.terminated
+
+
+def test_environment_shifts_change_effective_dynamics():
+    env = make_env()
+    env.reset(seed=7)
+    base_food = env.effective_food_respawn_steps
+    base_period = env.effective_day_night_period
+    env.apply_shift("all")
+    assert env.effective_food_respawn_steps != base_food
+    assert env.effective_day_night_period != base_period
+    assert env.hazard_moves_per_step == 2
+
+
+def test_drinking_reduces_future_energy_consumption():
+    env = make_env()
+    env.reset(seed=2)
+    position = env.agent_position
+    env.grid[position] = int(Tile.WATER)
+    env.energy = 0.5
+    env.step(Action.DRINK)
+    energy_after_drink = env.energy
+    env.step(Action.WAIT)
+    assert env.hydration_steps > 0
+    assert energy_after_drink - env.energy < 0.001

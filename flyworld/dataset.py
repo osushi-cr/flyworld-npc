@@ -88,3 +88,38 @@ class SequenceDataset(Dataset):
             step=np.concatenate([np.arange(length) for length in episode_lengths]),
             seed=np.zeros(count, dtype=np.int64),
         )
+
+
+def split_by_episode(source: Path, output_dir: Path) -> dict[str, Path]:
+    data = np.load(source)
+    episode_ids = np.unique(data["episode_id"])
+    ordered = sorted(
+        episode_ids.tolist(),
+        key=lambda episode_id: (
+            int(data["seed"][np.where(data["episode_id"] == episode_id)[0][0]]),
+            int(episode_id),
+        ),
+    )
+    if len(ordered) < 3:
+        raise ValueError("at least three episodes are required for train/validation/test")
+    train_end = min(max(1, int(len(ordered) * 0.8)), len(ordered) - 2)
+    validation_end = min(
+        max(train_end + 1, int(len(ordered) * 0.9)),
+        len(ordered) - 1,
+    )
+    assignments = {
+        "train": set(ordered[:train_end]),
+        "validation": set(ordered[train_end:validation_end]),
+        "test": set(ordered[validation_end:]),
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for name, selected in assignments.items():
+        mask = np.isin(data["episode_id"], list(selected))
+        path = output_dir / f"{name}.npz"
+        np.savez_compressed(
+            path,
+            **{key: data[key][mask] for key in data.files},
+        )
+        paths[name] = path
+    return paths

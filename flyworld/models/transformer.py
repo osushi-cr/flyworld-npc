@@ -6,7 +6,12 @@ from .heads import PredictionHeads
 
 
 class TransformerWorldModel(nn.Module):
-    def __init__(self, d_model: int = 64, history_length: int = 16):
+    def __init__(
+        self,
+        d_model: int = 28,
+        history_length: int = 16,
+        layers: int = 1,
+    ):
         super().__init__()
         self.history_length = history_length
         self.action = nn.Embedding(8, 8)
@@ -22,11 +27,12 @@ class TransformerWorldModel(nn.Module):
         )
         self.encoder = nn.TransformerEncoder(
             layer,
-            num_layers=2,
+            num_layers=layers,
             enable_nested_tensor=False,
         )
-        self.heads = PredictionHeads(d_model)
-        self.policy_head = nn.Linear(d_model, 8)
+        self.latent_projection = nn.Linear(d_model, 64)
+        self.heads = PredictionHeads(64)
+        self.policy_head = nn.Linear(64, 8)
 
     def initial_state(self, batch_size, device):
         return WorldModelState(())
@@ -41,8 +47,12 @@ class TransformerWorldModel(nn.Module):
         mask = torch.nn.Transformer.generate_square_subsequent_mask(
             sequence, device=tiles.device
         )
-        latent = self.encoder(embedded, mask=mask, is_causal=True)
+        encoded = self.encoder(embedded, mask=mask, is_causal=True)
+        latent = self.latent_projection(encoded)
         return self.heads(latent, WorldModelState(()))
 
     def policy_logits(self, latent):
         return self.policy_head(latent)
+
+    def policy_parameters(self):
+        return self.policy_head.parameters()

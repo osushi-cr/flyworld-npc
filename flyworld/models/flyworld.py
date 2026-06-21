@@ -6,14 +6,25 @@ from .heads import PredictionHeads
 
 
 class MaskedLinear(nn.Linear):
-    def __init__(self, in_features: int, out_features: int, mask: torch.Tensor):
+    def __init__(
+        self,
+        in_features: int,
+        out_features: int,
+        mask: torch.Tensor,
+        signs: torch.Tensor | None = None,
+    ):
         super().__init__(in_features, out_features)
         if mask.shape != self.weight.shape:
             raise ValueError("mask shape must match weight shape")
         self.register_buffer("mask", mask.float())
+        sign_matrix = signs if signs is not None else torch.ones_like(mask)
+        if sign_matrix.shape != mask.shape:
+            raise ValueError("signs shape must match mask shape")
+        self.register_buffer("signs", sign_matrix.float())
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        return nn.functional.linear(inputs, self.weight * self.mask, self.bias)
+        effective = self.weight.abs() * self.mask * self.signs
+        return nn.functional.linear(inputs, effective, self.bias)
 
 
 def deterministic_mask(
@@ -21,6 +32,13 @@ def deterministic_mask(
 ) -> torch.Tensor:
     generator = torch.Generator().manual_seed(seed)
     return (torch.rand(rows, columns, generator=generator) < density).float()
+
+
+def dale_signs(rows: int, columns: int, excitatory_fraction: float = 0.75):
+    excitatory_rows = int(rows * excitatory_fraction)
+    row_signs = torch.ones(rows, 1)
+    row_signs[excitatory_rows:] = -1.0
+    return row_signs.expand(rows, columns).clone()
 
 
 class FlyWorldModel(nn.Module):
@@ -48,11 +66,13 @@ class FlyWorldModel(nn.Module):
             recurrent_input,
             32,
             deterministic_mask(32, recurrent_input, density, 1),
+            dale_signs(32, recurrent_input),
         )
         self.slow_update = MaskedLinear(
             recurrent_input,
             32,
             deterministic_mask(32, recurrent_input, density, 2),
+            dale_signs(32, recurrent_input),
         )
         self.value = nn.Sequential(nn.Linear(64, 16), nn.Tanh())
         self.latent_projection = nn.Linear(32 + 32 + 16, 64)
@@ -76,6 +96,11 @@ class FlyWorldModel(nn.Module):
             return raw
         inhibitory = torch.softmax(raw, dim=-1) @ self.inhibition.abs()
         return raw - inhibitory
+
+    def policy_parameters(self):
+        yield from self.policy_value.parameters()
+        yield from self.action_readout.parameters()
+        yield self.inhibition
 
     def forward(self, tiles, internal, actions, state=None):
         batch, sequence = tiles.shape[:2]
@@ -115,6 +140,16 @@ class FlyWorldModel(nn.Module):
         return self.heads(latent, WorldModelState((fast, slow)))
 
     def connection_graph(self) -> dict:
+        recurrent_masks = [self.fast_update.mask, self.slow_update.mask]
+        recurrent_signs = [self.fast_update.signs, self.slow_update.signs]
+        excitatory_edges = sum(
+            int(((mask > 0) & (signs > 0)).sum().item())
+            for mask, signs in zip(recurrent_masks, recurrent_signs)
+        )
+        recurrent_inhibitory_edges = sum(
+            int(((mask > 0) & (signs < 0)).sum().item())
+            for mask, signs in zip(recurrent_masks, recurrent_signs)
+        )
         return {
             "modules": [
                 "perception",
@@ -127,9 +162,9 @@ class FlyWorldModel(nn.Module):
             "slow_mask_density": float(self.slow_update.mask.mean()),
             "fast_update_rate": self.fast_update_rate,
             "slow_update_rate": self.slow_update_rate,
-            "inhibitory_edges": (
-                int(self.inhibition.numel()) if self.inhibition_enabled else 0
-            ),
+            "excitatory_edges": excitatory_edges,
+            "inhibitory_edges": recurrent_inhibitory_edges
+            + (int(self.inhibition.numel()) if self.inhibition_enabled else 0),
             "use_recurrence": self.use_recurrence,
         }
 

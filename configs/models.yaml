@@ -4,12 +4,13 @@ action_count: 8
 latent_size: 64
 history_length: 16
 lstm:
-  hidden_size: 64
+  hidden_size: 40
+  encoder_size: 20
   layers: 1
 transformer:
-  d_model: 64
+  d_model: 28
   heads: 4
-  layers: 2
+  layers: 1
   feedforward_size: 128
 flyworld:
   perception_size: 32

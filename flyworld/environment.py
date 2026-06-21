@@ -38,14 +38,21 @@ class FlyWorldEnv:
         self.food_timers: dict[tuple[int, int], int] = {}
         self.pending_recovery_reward = 0.0
         self.active_shift: str | None = None
+        self.effective_food_respawn_steps = self.config.food_respawn_steps
+        self.effective_day_night_period = self.config.day_night_period
+        self.hazard_moves_per_step = 1
+        self.hydration_steps = 0
         return self._observation()
 
     def step(self, action: Action) -> StepResult:
         invalid = not self._apply_action(action)
         self.steps += 1
         self.hunger = min(1.0, self.hunger + 0.002)
-        self.energy = max(0.0, self.energy - 0.001)
-        self._move_hazards()
+        energy_cost = 0.00025 if self.hydration_steps > 0 else 0.001
+        self.energy = max(0.0, self.energy - energy_cost)
+        self.hydration_steps = max(0, self.hydration_steps - 1)
+        for _ in range(self.hazard_moves_per_step):
+            self._move_hazards()
         self._tick_food()
         injured = self._apply_hazard_damage()
         dead = self.hunger >= 1.0 or self.injury >= 1.0 or self.energy <= 0.0
@@ -69,10 +76,32 @@ class FlyWorldEnv:
         )
 
     def apply_shift(self, name: str) -> None:
-        allowed = {"food_layout", "food_respawn", "hazard_policy", "day_night", "obstacles"}
+        allowed = {
+            "food_layout",
+            "food_respawn",
+            "hazard_policy",
+            "day_night",
+            "obstacles",
+            "all",
+        }
         if name not in allowed:
             raise ValueError(f"unknown environment shift: {name}")
         self.active_shift = name
+        shifts = allowed - {"all"} if name == "all" else {name}
+        if "food_respawn" in shifts:
+            self.effective_food_respawn_steps = max(
+                1, self.config.food_respawn_steps // 2
+            )
+        if "day_night" in shifts:
+            self.effective_day_night_period = max(
+                2, self.config.day_night_period // 2
+            )
+        if "hazard_policy" in shifts:
+            self.hazard_moves_per_step = 2
+        if "food_layout" in shifts:
+            self._relocate_tiles(Tile.FOOD)
+        if "obstacles" in shifts:
+            self._relocate_tiles(Tile.OBSTACLE)
 
     def debug_snapshot(self) -> dict:
         return {
@@ -80,6 +109,9 @@ class FlyWorldEnv:
             "agent_position": self.agent_position,
             "steps": self.steps,
         }
+
+    def observe(self) -> Observation:
+        return self._observation()
 
     def set_agent_position_for_test(self, position: tuple[int, int]) -> None:
         self.grid[position] = int(Tile.EMPTY)
@@ -126,8 +158,8 @@ class FlyWorldEnv:
                 hunger=self.hunger,
                 energy=self.energy,
                 injury=self.injury,
-                time_phase=(self.steps % self.config.day_night_period)
-                / self.config.day_night_period,
+                time_phase=(self.steps % self.effective_day_night_period)
+                / self.effective_day_night_period,
                 previous_action=self.previous_action,
             ),
         )
@@ -153,12 +185,13 @@ class FlyWorldEnv:
             recovered = min(self.hunger, 0.35)
             self.hunger -= recovered
             self.grid[row, column] = int(Tile.EMPTY)
-            self.food_timers[(row, column)] = self.config.food_respawn_steps
+            self.food_timers[(row, column)] = self.effective_food_respawn_steps
             self.pending_recovery_reward = min(self.config.rewards.recovery_max, recovered)
             return True
         if action == Action.DRINK and tile == Tile.WATER and self.energy < 1.0:
-            recovered = min(1.0 - self.energy, 0.25)
+            recovered = min(1.0 - self.energy, 0.05)
             self.energy += recovered
+            self.hydration_steps = 50
             self.pending_recovery_reward = min(self.config.rewards.recovery_max, recovered)
             return True
         if action == Action.REST and tile == Tile.SAFE and self.energy < 1.0:
@@ -177,8 +210,14 @@ class FlyWorldEnv:
         )
 
     def _is_night(self) -> bool:
-        phase = self.steps % self.config.day_night_period
-        return phase >= self.config.day_night_period // 2
+        phase = self.steps % self.effective_day_night_period
+        return phase >= self.effective_day_night_period // 2
+
+    def _relocate_tiles(self, tile: Tile) -> None:
+        count = int(np.count_nonzero(self.grid == int(tile)))
+        self.grid[self.grid == int(tile)] = int(Tile.EMPTY)
+        for _ in range(count):
+            self.grid[self._sample_empty()] = int(tile)
 
     def _tick_food(self) -> None:
         for position in list(self.food_timers):

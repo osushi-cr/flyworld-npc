@@ -6,18 +6,19 @@ from .heads import PredictionHeads
 
 
 class LSTMWorldModel(nn.Module):
-    def __init__(self, hidden_size: int = 64):
+    def __init__(self, hidden_size: int = 40, encoder_size: int = 20):
         super().__init__()
         self.hidden_size = hidden_size
         self.tile_encoder = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(7 * 5 * 5, 48),
+            nn.Linear(7 * 5 * 5, encoder_size),
             nn.ReLU(),
         )
         self.action = nn.Embedding(8, 8)
-        self.rnn = nn.LSTM(48 + 5 + 8, hidden_size, batch_first=True)
-        self.heads = PredictionHeads(hidden_size)
-        self.policy_head = nn.Linear(hidden_size, 8)
+        self.rnn = nn.LSTM(encoder_size + 5 + 8, hidden_size, batch_first=True)
+        self.latent_projection = nn.Linear(hidden_size, 64)
+        self.heads = PredictionHeads(64)
+        self.policy_head = nn.Linear(64, 8)
 
     def initial_state(self, batch_size, device):
         zeros = torch.zeros(1, batch_size, self.hidden_size, device=device)
@@ -29,8 +30,12 @@ class LSTMWorldModel(nn.Module):
         encoded = encoded.view(batch, sequence, -1)
         inputs = torch.cat([encoded, internal, self.action(actions)], dim=-1)
         hidden = None if state is None else state.tensors
-        latent, next_state = self.rnn(inputs, hidden)
+        recurrent, next_state = self.rnn(inputs, hidden)
+        latent = self.latent_projection(recurrent)
         return self.heads(latent, WorldModelState(tuple(next_state)))
 
     def policy_logits(self, latent):
         return self.policy_head(latent)
+
+    def policy_parameters(self):
+        return self.policy_head.parameters()
