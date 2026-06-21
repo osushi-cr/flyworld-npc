@@ -3,6 +3,8 @@ import torch
 
 from flyworld.models.base import WorldModelOutput
 from flyworld.models.heads import PredictionHeads, world_model_loss
+from flyworld.models.lstm import LSTMWorldModel
+from flyworld.models.transformer import TransformerWorldModel
 
 
 def make_zero_batch(batch: int, sequence: int):
@@ -30,3 +32,27 @@ def test_loss_contains_named_components_and_total():
     losses = world_model_loss(output, make_zero_batch(batch=2, sequence=3))
     assert set(losses) == {"tiles", "internal", "reward", "death", "total"}
     assert torch.isfinite(losses["total"])
+
+
+@pytest.mark.parametrize("model_cls", [LSTMWorldModel, TransformerWorldModel])
+def test_baseline_models_implement_common_shapes(model_cls):
+    model = model_cls()
+    output = model(
+        tiles=torch.zeros(2, 4, 7, 5, 5),
+        internal=torch.zeros(2, 4, 5),
+        actions=torch.zeros(2, 4, dtype=torch.long),
+    )
+    assert output.latent.shape == (2, 4, 64)
+    assert output.next_tiles_logits.shape == (2, 4, 7, 5, 5)
+    assert model.policy_logits(output.latent).shape == (2, 4, 8)
+
+
+def test_transformer_is_causal():
+    model = TransformerWorldModel().eval()
+    tiles = torch.zeros(1, 4, 7, 5, 5)
+    internal = torch.zeros(1, 4, 5)
+    actions = torch.zeros(1, 4, dtype=torch.long)
+    first = model(tiles, internal, actions).latent[:, :2]
+    tiles[:, 3] = 1.0
+    second = model(tiles, internal, actions).latent[:, :2]
+    assert torch.allclose(first, second, atol=1e-6)
