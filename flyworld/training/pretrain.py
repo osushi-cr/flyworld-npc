@@ -36,18 +36,28 @@ def train_epoch(model, loader, optimizer, device, max_batches=None):
 
 def evaluate_epoch(model, loader, device):
     model.eval()
-    totals = []
+    totals = {
+        "tiles": [],
+        "internal": [],
+        "reward": [],
+        "death": [],
+        "total": [],
+    }
     with torch.inference_mode():
         for batch in loader:
             batch = _move_batch(batch, device)
             output = model(batch["tiles"], batch["internal"], batch["action"])
-            loss = world_model_loss(output, batch)["total"]
-            if not torch.isfinite(loss):
+            losses = world_model_loss(output, batch)
+            if not all(torch.isfinite(loss) for loss in losses.values()):
                 raise TrainingFailure("non-finite loss")
-            totals.append(loss.item())
-    if not totals:
+            for name, loss in losses.items():
+                totals[name].append(loss.item())
+    if not totals["total"]:
         raise TrainingFailure("empty evaluation loader")
-    return {"total": sum(totals) / len(totals)}
+    return {
+        name: sum(values) / len(values)
+        for name, values in totals.items()
+    }
 
 
 @dataclass

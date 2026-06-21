@@ -66,7 +66,10 @@ def main() -> None:
             "epoch": epoch,
             "updates": update_count,
             "train_total": train_metrics["total"],
-            "validation_total": validation_metrics["total"],
+            **{
+                f"validation_{name}": value
+                for name, value in validation_metrics.items()
+            },
         }
         with metrics_path.open("a") as stream:
             stream.write(json.dumps(record) + "\n")

@@ -55,3 +55,16 @@ def test_train_epoch_respects_max_batches():
         max_batches=2,
     )
     assert metrics["updates"] == 2
+
+
+def test_evaluate_epoch_returns_named_loss_components():
+    model = LSTMWorldModel()
+    metrics = evaluate_epoch(model, [make_batch()], device="cpu")
+    assert set(metrics) == {
+        "tiles",
+        "internal",
+        "reward",
+        "death",
+        "total",
+    }
+    assert all(torch.isfinite(torch.tensor(value)) for value in metrics.values())
