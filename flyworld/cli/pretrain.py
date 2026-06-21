@@ -46,9 +46,16 @@ def main() -> None:
     update_count = 0
     epoch = 0
     while update_count < args.max_updates:
-        train_metrics = train_epoch(model, train_loader, optimizer, "cpu")
+        remaining_updates = args.max_updates - update_count
+        train_metrics = train_epoch(
+            model,
+            train_loader,
+            optimizer,
+            "cpu",
+            max_batches=remaining_updates,
+        )
         validation_metrics = evaluate_epoch(model, validation_loader, "cpu")
-        update_count += len(train_loader)
+        update_count += train_metrics["updates"]
         record = {
             "epoch": epoch,
             "updates": update_count,

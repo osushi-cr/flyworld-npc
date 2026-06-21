@@ -42,3 +42,16 @@ def test_nan_loss_raises_training_failure():
     batch["reward"][0, 0] = float("nan")
     with pytest.raises(TrainingFailure, match="non-finite loss"):
         train_epoch(model, [batch], optimizer, device="cpu")
+
+
+def test_train_epoch_respects_max_batches():
+    model = LSTMWorldModel()
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    metrics = train_epoch(
+        model,
+        [make_batch()] * 5,
+        optimizer,
+        device="cpu",
+        max_batches=2,
+    )
+    assert metrics["updates"] == 2

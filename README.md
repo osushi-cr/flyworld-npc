@@ -74,3 +74,15 @@ LSTMとTransformerも`--model`だけを変え、同じデータ分割、損失�
 ## 制約
 
 Phase 1は2Dグリッド環境のみです。簡易3Dへの移植は`phase-gate.json`が成功条件を満たした後、別計画で実施します。
+
+## 中規模実験
+
+3シードで学習曲線と適応性能を確認してから、本実験へ拡大します。
+
+```bash
+python3 -m flyworld.cli.run_experiment \
+  --config configs/medium.yaml \
+  --output /tmp/flyworld-medium
+```
+
+中間チェックポイントは方策へ取り込んだ後に削除し、成果物容量を抑えます。

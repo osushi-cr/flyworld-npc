@@ -339,10 +339,23 @@ def run_evaluation(
     episodes: int,
     smoke: bool,
     policy_dir: Path | None = None,
+    max_steps_override: int | None = None,
+    adaptation_rollout_steps: int | None = None,
+    adaptation_max_updates: int | None = None,
 ):
     set_global_seed(seeds[0])
     config = load_environment_config(Path("configs/environment.yaml"))
-    max_steps = 64 if smoke else config.max_steps
+    max_steps = (
+        max_steps_override
+        if max_steps_override is not None
+        else (64 if smoke else config.max_steps)
+    )
+    adaptation_rollout_steps = adaptation_rollout_steps or (
+        64 if smoke else 1024
+    )
+    adaptation_max_updates = adaptation_max_updates if adaptation_max_updates is not None else (
+        1 if smoke else 10
+    )
     output.mkdir(parents=True, exist_ok=True)
     replay_dir = output / "replays"
     replay_dir.mkdir(exist_ok=True)
@@ -502,8 +515,8 @@ def run_evaluation(
                     seed,
                     target,
                     max_steps,
-                    rollout_steps=64 if smoke else 1024,
-                    max_updates=1 if smoke else 10,
+                    rollout_steps=adaptation_rollout_steps,
+                    max_updates=adaptation_max_updates,
                 )
                 for seed in seeds
             ]
@@ -600,12 +613,25 @@ def run_evaluation(
             stream.write(json.dumps(row) + "\n")
 
 
+def validate_seed_count(
+    seeds: list[int], minimum_seeds: int, smoke: bool
+) -> None:
+    if not smoke and len(seeds) < minimum_seeds:
+        raise ValueError(
+            f"evaluation requires at least {minimum_seeds} seeds"
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--seeds", type=str, default="0,1,2,3,4,5,6,7,8,9")
     parser.add_argument("--episodes", type=int, default=10)
+    parser.add_argument("--max-steps", type=int)
+    parser.add_argument("--minimum-seeds", type=int, default=10)
+    parser.add_argument("--adaptation-rollout-steps", type=int)
+    parser.add_argument("--adaptation-max-updates", type=int)
     parser.add_argument("--policy-dir", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -617,14 +643,29 @@ def main() -> None:
             seeds = [int(value) for value in config["seeds"]]
         if policy_dir is None and config.get("policy_dir"):
             policy_dir = Path(config["policy_dir"])
-    if not args.smoke and len(seeds) < 10:
-        raise ValueError("full evaluation requires at least 10 seeds")
+    minimum_seeds = args.minimum_seeds
+    max_steps = args.max_steps
+    adaptation_rollout_steps = args.adaptation_rollout_steps
+    adaptation_max_updates = args.adaptation_max_updates
+    if args.config:
+        minimum_seeds = int(config.get("minimum_seeds", minimum_seeds))
+        max_steps = config.get("max_steps", max_steps)
+        adaptation_rollout_steps = config.get(
+            "adaptation_rollout_steps", adaptation_rollout_steps
+        )
+        adaptation_max_updates = config.get(
+            "adaptation_max_updates", adaptation_max_updates
+        )
+    validate_seed_count(seeds, minimum_seeds, args.smoke)
     run_evaluation(
         args.output,
         seeds,
         args.episodes,
         args.smoke,
         policy_dir=policy_dir,
+        max_steps_override=max_steps,
+        adaptation_rollout_steps=adaptation_rollout_steps,
+        adaptation_max_updates=adaptation_max_updates,
     )
     print("Phase 1 smoke evaluation complete" if args.smoke else "Phase 1 evaluation complete")
 

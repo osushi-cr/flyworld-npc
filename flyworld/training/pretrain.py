@@ -13,10 +13,12 @@ def _move_batch(batch, device):
     return {key: value.to(device) for key, value in batch.items()}
 
 
-def train_epoch(model, loader, optimizer, device):
+def train_epoch(model, loader, optimizer, device, max_batches=None):
     model.train()
     totals = []
-    for batch in loader:
+    for batch_index, batch in enumerate(loader):
+        if max_batches is not None and batch_index >= max_batches:
+            break
         batch = _move_batch(batch, device)
         optimizer.zero_grad(set_to_none=True)
         output = model(batch["tiles"], batch["internal"], batch["action"])
@@ -29,7 +31,7 @@ def train_epoch(model, loader, optimizer, device):
         totals.append(losses["total"].detach().item())
     if not totals:
         raise TrainingFailure("empty training loader")
-    return {"total": sum(totals) / len(totals)}
+    return {"total": sum(totals) / len(totals), "updates": len(totals)}
 
 
 def evaluate_epoch(model, loader, device):

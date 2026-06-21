@@ -2,10 +2,13 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 from flyworld.evaluation.report import (
     aggregate_seeds,
     evaluate_success_criteria,
 )
+from flyworld.cli.evaluate import validate_seed_count
 
 
 def test_aggregate_seeds_reports_mean_variance_and_ci():
@@ -61,3 +64,12 @@ def test_end_to_end_smoke_run(tmp_path):
     summary = json.loads((tmp_path / "summary.json").read_text())
     assert set(summary["models"]) == {"flyworld", "lstm", "transformer", "rule"}
     assert "Phase 1 smoke evaluation complete" in result.stdout
+
+
+def test_medium_evaluation_accepts_three_seeds():
+    validate_seed_count([0, 1, 2], minimum_seeds=3, smoke=False)
+
+
+def test_full_evaluation_rejects_too_few_seeds():
+    with pytest.raises(ValueError, match="at least 10 seeds"):
+        validate_seed_count([0, 1, 2], minimum_seeds=10, smoke=False)
