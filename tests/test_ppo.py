@@ -1,4 +1,5 @@
 import torch
+import numpy as np
 
 from flyworld.models.lstm import LSTMWorldModel
 from flyworld.models.transformer import TransformerWorldModel
@@ -9,9 +10,12 @@ from flyworld.training.ppo import (
     RolloutBuffer,
     freeze_world_model_for_policy,
     ppo_update,
+    preventive_eating_bonus,
 )
 from flyworld.training.ppo import collect_rollout
 from pathlib import Path
+from flyworld.environment import Observation, StepResult
+from flyworld.types import Action, AgentState
 
 
 def make_rollout():
@@ -56,3 +60,45 @@ def test_freeze_world_model_keeps_policy_head_trainable():
     freeze_world_model_for_policy(model)
     assert model.policy_head.weight.requires_grad is True
     assert model.rnn.weight_ih_l0.requires_grad is False
+
+
+def make_eating_transition(hunger: float, invalid: bool = False):
+    observation = Observation(
+        local_view=np.zeros((5, 5), dtype=np.int8),
+        internal_state=AgentState(hunger, 0.8, 0.0, 0.1, int(Action.WAIT)),
+    )
+    result = StepResult(
+        observation=observation,
+        reward=0.0,
+        terminated=False,
+        truncated=False,
+        info={"invalid_action": invalid},
+    )
+    return observation, result
+
+
+def test_preventive_eating_bonus_applies_only_in_target_range():
+    observation, result = make_eating_transition(0.5)
+    assert preventive_eating_bonus(
+        observation, Action.EAT, result, amount=0.10
+    ) == 0.10
+    observation, result = make_eating_transition(0.799)
+    assert preventive_eating_bonus(
+        observation, Action.EAT, result, amount=0.10
+    ) == 0.10
+
+
+def test_preventive_eating_bonus_excludes_boundaries_invalid_and_other_actions():
+    for hunger in (0.499, 0.8):
+        observation, result = make_eating_transition(hunger)
+        assert preventive_eating_bonus(
+            observation, Action.EAT, result, amount=0.10
+        ) == 0.0
+    observation, result = make_eating_transition(0.6, invalid=True)
+    assert preventive_eating_bonus(
+        observation, Action.EAT, result, amount=0.10
+    ) == 0.0
+    observation, result = make_eating_transition(0.6)
+    assert preventive_eating_bonus(
+        observation, Action.WAIT, result, amount=0.10
+    ) == 0.0

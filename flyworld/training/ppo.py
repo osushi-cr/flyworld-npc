@@ -35,6 +35,22 @@ class ActorCritic(nn.Module):
         )
 
 
+def preventive_eating_bonus(
+    observation,
+    action: Action,
+    result,
+    amount: float,
+) -> float:
+    hunger = observation.internal_state.hunger
+    if (
+        action == Action.EAT
+        and not result.info["invalid_action"]
+        and 0.5 <= hunger < 0.8
+    ):
+        return amount
+    return 0.0
+
+
 def freeze_world_model_for_policy(world_model: nn.Module) -> None:
     for parameter in world_model.parameters():
         parameter.requires_grad = False
@@ -102,6 +118,7 @@ def collect_rollout(
     device="cpu",
     seed: int = 0,
     scenario: str | None = None,
+    preventive_eating_bonus_amount: float = 0.0,
 ) -> RolloutBuffer:
     observation = env.reset(seed=seed)
     if scenario:
@@ -137,11 +154,20 @@ def collect_rollout(
         latent = output.latent[:, -1]
         distribution, value = policy(latent)
         action = distribution.sample()
-        result = env.step(Action(int(action.item())))
+        selected_action = Action(int(action.item()))
+        result = env.step(selected_action)
         latents.append(latent.squeeze(0).detach())
         actions.append(action.squeeze(0).detach())
         log_probs.append(distribution.log_prob(action).squeeze(0).detach())
-        rewards.append(result.reward)
+        rewards.append(
+            result.reward
+            + preventive_eating_bonus(
+                observation,
+                selected_action,
+                result,
+                preventive_eating_bonus_amount,
+            )
+        )
         dones.append(result.terminated or result.truncated)
         values.append(value.squeeze(0).detach())
         observation = result.observation

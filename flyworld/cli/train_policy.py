@@ -34,6 +34,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--rollout-steps", type=int, default=1024)
     parser.add_argument("--updates", type=int, default=10)
+    parser.add_argument("--preventive-eating-bonus", type=float, default=0.0)
     parser.add_argument("--freeze-world-model", type=parse_bool, default=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -54,7 +55,13 @@ def main() -> None:
     env = FlyWorldEnv(load_environment_config(Path("configs/environment.yaml")))
     metrics = []
     for update in range(args.updates):
-        rollout = collect_rollout(env, policy, model, args.rollout_steps)
+        rollout = collect_rollout(
+            env,
+            policy,
+            model,
+            args.rollout_steps,
+            preventive_eating_bonus_amount=args.preventive_eating_bonus,
+        )
         record = {
             "update": update,
             **ppo_update(policy, rollout, optimizer=policy_optimizer),
