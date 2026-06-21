@@ -7,9 +7,7 @@ import torch
 from flyworld.checkpoint import load_checkpoint, save_checkpoint
 from flyworld.config import load_environment_config
 from flyworld.environment import FlyWorldEnv
-from flyworld.models.flyworld import FlyWorldModel
-from flyworld.models.lstm import LSTMWorldModel
-from flyworld.models.transformer import TransformerWorldModel
+from flyworld.models.factory import create_world_model
 from flyworld.seed import set_global_seed
 from flyworld.training.ppo import (
     ActorCritic,
@@ -19,11 +17,7 @@ from flyworld.training.ppo import (
 )
 
 
-MODEL_FACTORIES = {
-    "flyworld": FlyWorldModel,
-    "lstm": LSTMWorldModel,
-    "transformer": TransformerWorldModel,
-}
+MODEL_NAMES = ("flyworld", "lstm", "transformer")
 
 
 def parse_bool(value: str) -> bool:
@@ -35,7 +29,7 @@ def parse_bool(value: str) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=MODEL_FACTORIES, required=True)
+    parser.add_argument("--model", choices=MODEL_NAMES, required=True)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--rollout-steps", type=int, default=1024)
@@ -46,7 +40,7 @@ def main() -> None:
 
     set_global_seed(args.seed)
     args.output.mkdir(parents=True, exist_ok=True)
-    model = MODEL_FACTORIES[args.model]()
+    model = create_world_model(args.model)
     checkpoint_optimizer = torch.optim.Adam(model.parameters())
     if args.checkpoint:
         load_checkpoint(args.checkpoint, model, checkpoint_optimizer)

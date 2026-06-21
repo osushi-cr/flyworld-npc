@@ -4,6 +4,8 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 import subprocess
+import time
+import tracemalloc
 
 import numpy as np
 import torch
@@ -19,9 +21,7 @@ from flyworld.evaluation.report import (
     evaluate_success_criteria,
     write_report,
 )
-from flyworld.models.flyworld import FlyWorldModel
-from flyworld.models.lstm import LSTMWorldModel
-from flyworld.models.transformer import TransformerWorldModel
+from flyworld.models.factory import create_world_model
 from flyworld.observation import encode_observation
 from flyworld.policies import RandomPolicy, RuleBasedPolicy
 from flyworld.seed import set_global_seed
@@ -31,11 +31,7 @@ from flyworld.types import Action
 from flyworld.types import Tile
 
 
-MODEL_FACTORIES = {
-    "flyworld": FlyWorldModel,
-    "lstm": LSTMWorldModel,
-    "transformer": TransformerWorldModel,
-}
+MODEL_NAMES = ("flyworld", "lstm", "transformer")
 SCENARIOS = [
     "known",
     "unseen",
@@ -128,7 +124,12 @@ def _learned_action(
         )
     distribution, _ = policy(output.latent[:, -1])
     action = Action(int(distribution.sample().item()))
-    return action, output
+    prediction = model.predict_from_latent(
+        output.latent[:, -1:],
+        torch.tensor([[int(action)]], dtype=torch.long),
+        output.state,
+    )
+    return action, prediction
 
 
 def _prediction_loss(output, result) -> float:
@@ -166,9 +167,9 @@ def evaluate_episode(
     history = {"tiles": [], "internal": [], "actions": []}
     previous_action = Action.WAIT
     positions, actions, events, prediction_losses = [], [], [], []
-    remembered_resources: set[tuple[int, int]] = set()
+    remembered_resources: dict[tuple[int, int], int] = {}
     total_return = 0.0
-    for _ in range(max_steps):
+    for step_index in range(max_steps):
         before = observation.internal_state
         current_position = env.debug_snapshot()["agent_position"]
         for row, column in zip(
@@ -179,12 +180,11 @@ def evaluate_episode(
                 )
             )
         ):
-            remembered_resources.add(
-                (
-                    current_position[0] + int(row) - 2,
-                    current_position[1] + int(column) - 2,
-                )
+            resource_position = (
+                current_position[0] + int(row) - 2,
+                current_position[1] + int(column) - 2,
             )
+            remembered_resources.setdefault(resource_position, step_index)
         if model is None:
             action = policy.act(observation)
             output = None
@@ -201,6 +201,14 @@ def evaluate_episode(
                 state = output.state
         result = env.step(action)
         snapshot = env.debug_snapshot()
+        old_resource_positions = {
+            position
+            for position, seen_step in remembered_resources.items()
+            if step_index > seen_step + 1
+        }
+        memory_opportunity = (
+            before.hunger >= 0.5 and bool(old_resource_positions)
+        )
         positions.append(snapshot["agent_position"])
         actions.append(action)
         events.append(
@@ -214,9 +222,8 @@ def evaluate_episode(
                     and not result.info["invalid_action"]
                     and before.energy > 0.4
                 ),
-                "resource_memory_test": snapshot["agent_position"]
-                in remembered_resources,
-                "returned": snapshot["agent_position"] in remembered_resources,
+                "resource_memory_test": memory_opportunity,
+                "returned": snapshot["agent_position"] in old_resource_positions,
             }
         )
         if output is not None:
@@ -252,6 +259,21 @@ def _profile(model):
         torch.zeros(1, 4, dtype=torch.long),
     )
     return profile_inference(model, batch, warmup=1, iterations=2)
+
+
+def _profile_rule(config) -> tuple[float, int]:
+    env = FlyWorldEnv(config)
+    observation = env.reset(0)
+    policy = RuleBasedPolicy(0)
+    tracemalloc.start()
+    timings = []
+    for _ in range(100):
+        start = time.perf_counter_ns()
+        policy.act(observation)
+        timings.append((time.perf_counter_ns() - start) / 1_000_000)
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    return float(np.mean(timings)), int(peak)
 
 
 def measure_adaptation_steps(
@@ -329,15 +351,16 @@ def run_evaluation(
 
     learned = {}
     training_steps_by_model: dict[str, list[int]] = {
-        name: [] for name in MODEL_FACTORIES
+        name: [] for name in MODEL_NAMES
     }
     profiles = {}
-    for name, factory in MODEL_FACTORIES.items():
+    rule_latency, rule_memory = _profile_rule(config)
+    for name in MODEL_NAMES:
         try:
-            profile_model = factory()
+            profile_model = create_world_model(name)
             profiles[name] = _profile(profile_model)
             for seed in seeds:
-                model = factory()
+                model = create_world_model(name)
                 if smoke:
                     policy = _train_smoke_policy(model, config, seed)
                     training_steps = 64
@@ -394,8 +417,8 @@ def run_evaluation(
                         if name == "rule":
                             result.update(
                                 {
-                                    "latency_ms": 0.0,
-                                    "peak_memory_bytes": 0,
+                                    "latency_ms": rule_latency,
+                                    "peak_memory_bytes": rule_memory,
                                     "operations": 0,
                                     "parameters": 0,
                                 }
@@ -457,8 +480,8 @@ def run_evaluation(
         if name == "rule":
             operations = 0
             parameters = 0
-            latency = 0.0
-            memory = 0
+            latency = rule_latency
+            memory = rule_memory
             adaptation_steps = 0
         else:
             profile = profiles[name]

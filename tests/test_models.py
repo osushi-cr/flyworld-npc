@@ -6,6 +6,7 @@ from flyworld.models.flyworld import FlyWorldModel
 from flyworld.models.heads import PredictionHeads, world_model_loss
 from flyworld.models.lstm import LSTMWorldModel
 from flyworld.models.transformer import TransformerWorldModel
+from flyworld.models.factory import create_world_model
 from flyworld.evaluation.profiler import (
     count_trainable_parameters,
     validate_parameter_budget,
@@ -70,3 +71,26 @@ def test_default_models_share_five_percent_parameter_budget():
         "transformer": count_trainable_parameters(TransformerWorldModel()),
     }
     validate_parameter_budget(counts, tolerance=0.05)
+
+
+@pytest.mark.parametrize(
+    "model_cls",
+    [LSTMWorldModel, TransformerWorldModel, FlyWorldModel],
+)
+def test_policy_latent_is_not_circularly_conditioned_on_current_action(model_cls):
+    model = model_cls().eval()
+    tiles = torch.zeros(1, 3, 7, 5, 5)
+    internal = torch.zeros(1, 3, 5)
+    first = model(tiles, internal, torch.zeros(1, 3, dtype=torch.long))
+    second = model(tiles, internal, torch.ones(1, 3, dtype=torch.long))
+    assert torch.allclose(first.latent, second.latent, atol=1e-6)
+    assert not torch.allclose(first.reward, second.reward)
+
+
+def test_model_factory_uses_checked_in_model_config():
+    assert create_world_model("lstm").hidden_size == 40
+    assert create_world_model("transformer").history_length == 16
+    assert abs(
+        create_world_model("flyworld").fast_update.mask.float().mean().item()
+        - 0.25
+    ) <= 0.03

@@ -5,7 +5,7 @@ latent_size: 64
 history_length: 16
 lstm:
   hidden_size: 40
-  encoder_size: 20
+  encoder_size: 27
   layers: 1
 transformer:
   d_model: 28

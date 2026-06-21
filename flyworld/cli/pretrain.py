@@ -7,23 +7,17 @@ from torch.utils.data import DataLoader
 
 from flyworld.checkpoint import save_checkpoint
 from flyworld.dataset import SequenceDataset
-from flyworld.models.flyworld import FlyWorldModel
-from flyworld.models.lstm import LSTMWorldModel
-from flyworld.models.transformer import TransformerWorldModel
+from flyworld.models.factory import create_world_model
 from flyworld.seed import set_global_seed
 from flyworld.training.pretrain import EarlyStopping, evaluate_epoch, train_epoch
 
 
-MODEL_FACTORIES = {
-    "flyworld": FlyWorldModel,
-    "lstm": LSTMWorldModel,
-    "transformer": TransformerWorldModel,
-}
+MODEL_NAMES = ("flyworld", "lstm", "transformer")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=MODEL_FACTORIES, required=True)
+    parser.add_argument("--model", choices=MODEL_NAMES, required=True)
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--validation", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=0)
@@ -33,7 +27,7 @@ def main() -> None:
 
     set_global_seed(args.seed)
     args.output.mkdir(parents=True, exist_ok=True)
-    model = MODEL_FACTORIES[args.model]()
+    model = create_world_model(args.model)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     train_loader = DataLoader(
         SequenceDataset(args.dataset, sequence_length=16, death_horizon=10),

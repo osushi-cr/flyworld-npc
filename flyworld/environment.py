@@ -233,7 +233,10 @@ class FlyWorldEnv:
             self.grid[position] = int(Tile.EMPTY)
         occupied: set[tuple[int, int]] = set()
         for row, column in hazards:
-            candidates = [(row, column)]
+            candidates = []
+            origin = (row, column)
+            if self.grid[origin] == int(Tile.EMPTY) and origin not in occupied:
+                candidates.append(origin)
             for delta_row, delta_column in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                 target = row + delta_row, column + delta_column
                 if (
@@ -242,6 +245,8 @@ class FlyWorldEnv:
                     and target not in occupied
                 ):
                     candidates.append(target)
+            if not candidates:
+                candidates.append(self._sample_empty())
             destination = candidates[int(self.rng.integers(0, len(candidates)))]
             occupied.add(destination)
             self.grid[destination] = int(Tile.HAZARD)

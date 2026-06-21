@@ -70,3 +70,12 @@ def test_drinking_reduces_future_energy_consumption():
     env.step(Action.WAIT)
     assert env.hydration_steps > 0
     assert energy_after_drink - env.energy < 0.001
+
+
+def test_hazard_movement_preserves_hazard_count():
+    env = make_env()
+    env.reset(seed=12)
+    initial = int((env.grid == int(Tile.HAZARD)).sum())
+    for _ in range(20):
+        env.step(Action.WAIT)
+    assert int((env.grid == int(Tile.HAZARD)).sum()) == initial

@@ -25,6 +25,12 @@ class WorldModel(Protocol):
     ) -> WorldModelState: ...
 
     def policy_logits(self, latent: torch.Tensor) -> torch.Tensor: ...
+    def predict_from_latent(
+        self,
+        latent: torch.Tensor,
+        actions: torch.Tensor,
+        state: WorldModelState,
+    ) -> WorldModelOutput: ...
 
     def forward(
         self,

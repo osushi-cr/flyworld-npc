@@ -60,8 +60,7 @@ class FlyWorldModel(nn.Module):
             nn.Linear(7 * 5 * 5, 32),
             nn.ReLU(),
         )
-        self.action = nn.Embedding(8, 8)
-        recurrent_input = 32 + 5 + 8 + 32 + 32
+        recurrent_input = 32 + 5 + 32 + 32
         self.fast_update = MaskedLinear(
             recurrent_input,
             32,
@@ -76,6 +75,7 @@ class FlyWorldModel(nn.Module):
         )
         self.value = nn.Sequential(nn.Linear(64, 16), nn.Tanh())
         self.latent_projection = nn.Linear(32 + 32 + 16, 64)
+        self.prediction_action = nn.Embedding(8, 64)
         self.policy_value = nn.Sequential(nn.Linear(64, 16), nn.Tanh())
         self.inhibition = nn.Parameter(torch.full((8, 8), -0.1))
         self.action_readout = nn.Linear(16, 8)
@@ -116,7 +116,6 @@ class FlyWorldModel(nn.Module):
                 [
                     perception,
                     internal[:, step],
-                    self.action(actions[:, step]),
                     fast,
                     slow,
                 ],
@@ -137,7 +136,16 @@ class FlyWorldModel(nn.Module):
                 self.latent_projection(torch.cat([fast, slow, value], dim=-1))
             )
         latent = torch.stack(latents, dim=1)
-        return self.heads(latent, WorldModelState((fast, slow)))
+        return self.predict_from_latent(
+            latent,
+            actions,
+            WorldModelState((fast, slow)),
+        )
+
+    def predict_from_latent(self, latent, actions, state):
+        output = self.heads(latent + self.prediction_action(actions), state)
+        output.latent = latent
+        return output
 
     def connection_graph(self) -> dict:
         recurrent_masks = [self.fast_update.mask, self.slow_update.mask]
