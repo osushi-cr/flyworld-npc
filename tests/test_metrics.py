@@ -31,6 +31,18 @@ def test_preventive_eating_counts_before_critical_hunger():
     assert metrics.preventive_eating_rate == 1.0
 
 
+def test_invalid_eating_rate_counts_invalid_eat_actions():
+    trace = EpisodeTrace(
+        positions=[(0, 0), (0, 0)],
+        actions=[Action.EAT, Action.EAT],
+        events=[
+            {"invalid_action": True},
+            {"invalid_action": False},
+        ],
+    )
+    assert summarize_behavior(trace).eat_invalid_action_rate == 0.5
+
+
 def test_rule_policy_flees_adjacent_hazard():
     view = np.zeros((5, 5), dtype=np.int8)
     view[1, 2] = int(Tile.HAZARD)

@@ -19,6 +19,7 @@ class BehaviorMetrics:
     two_point_loop_rate: float
     purposeless_wait_rate: float
     action_entropy: float
+    eat_invalid_action_rate: float
 
 
 def _rate(matches: int, opportunities: int) -> float:
@@ -45,6 +46,12 @@ def summarize_behavior(trace: EpisodeTrace) -> BehaviorMetrics:
         if action == Action.WAIT
     ]
     purposeless = sum(event.get("purposeless_wait", False) for event in wait_events)
+    eat_events = [
+        event
+        for action, event in zip(trace.actions, trace.events)
+        if action == Action.EAT
+    ]
+    invalid_eats = sum(event.get("invalid_action", False) for event in eat_events)
 
     recent = trace.positions[-20:]
     loop_rate = 0.0
@@ -70,4 +77,5 @@ def summarize_behavior(trace: EpisodeTrace) -> BehaviorMetrics:
         two_point_loop_rate=loop_rate,
         purposeless_wait_rate=_rate(purposeless, len(wait_events)),
         action_entropy=entropy,
+        eat_invalid_action_rate=_rate(invalid_eats, len(eat_events)),
     )

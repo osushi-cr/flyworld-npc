@@ -222,6 +222,7 @@ def evaluate_episode(
                     and not result.info["invalid_action"]
                     and before.energy > 0.4
                 ),
+                "invalid_action": result.info["invalid_action"],
                 "resource_memory_test": memory_opportunity,
                 "returned": snapshot["agent_position"] in old_resource_positions,
             }
