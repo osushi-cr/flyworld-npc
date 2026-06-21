@@ -1,0 +1,63 @@
+from dataclasses import dataclass
+
+import torch
+
+from flyworld.models.heads import world_model_loss
+
+
+class TrainingFailure(RuntimeError):
+    pass
+
+
+def _move_batch(batch, device):
+    return {key: value.to(device) for key, value in batch.items()}
+
+
+def train_epoch(model, loader, optimizer, device):
+    model.train()
+    totals = []
+    for batch in loader:
+        batch = _move_batch(batch, device)
+        optimizer.zero_grad(set_to_none=True)
+        output = model(batch["tiles"], batch["internal"], batch["action"])
+        losses = world_model_loss(output, batch)
+        if not torch.isfinite(losses["total"]):
+            raise TrainingFailure("non-finite loss")
+        losses["total"].backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+        optimizer.step()
+        totals.append(losses["total"].detach().item())
+    if not totals:
+        raise TrainingFailure("empty training loader")
+    return {"total": sum(totals) / len(totals)}
+
+
+def evaluate_epoch(model, loader, device):
+    model.eval()
+    totals = []
+    with torch.inference_mode():
+        for batch in loader:
+            batch = _move_batch(batch, device)
+            output = model(batch["tiles"], batch["internal"], batch["action"])
+            loss = world_model_loss(output, batch)["total"]
+            if not torch.isfinite(loss):
+                raise TrainingFailure("non-finite loss")
+            totals.append(loss.item())
+    if not totals:
+        raise TrainingFailure("empty evaluation loader")
+    return {"total": sum(totals) / len(totals)}
+
+
+@dataclass
+class EarlyStopping:
+    patience: int = 10
+    best_loss: float = float("inf")
+    stale_epochs: int = 0
+
+    def update(self, validation_loss: float) -> bool:
+        if validation_loss < self.best_loss:
+            self.best_loss = validation_loss
+            self.stale_epochs = 0
+            return False
+        self.stale_epochs += 1
+        return self.stale_epochs >= self.patience
