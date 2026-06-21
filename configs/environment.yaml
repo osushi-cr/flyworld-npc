@@ -1,0 +1,12 @@
+width: 32
+height: 32
+view_size: 5
+max_steps: 2000
+food_respawn_steps: 40
+day_night_period: 200
+rewards:
+  survival: 0.01
+  recovery_max: 0.2
+  injury: -0.5
+  death: -1.0
+  invalid_action: -0.02

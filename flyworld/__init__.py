@@ -1,0 +1,1 @@
+"""FlyWorld NPC research package."""

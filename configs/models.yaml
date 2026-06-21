@@ -1,0 +1,19 @@
+observation_channels: 7
+internal_state_size: 5
+action_count: 8
+latent_size: 64
+history_length: 16
+lstm:
+  hidden_size: 64
+  layers: 1
+transformer:
+  d_model: 64
+  heads: 4
+  layers: 2
+  feedforward_size: 128
+flyworld:
+  perception_size: 32
+  fast_state_size: 32
+  slow_state_size: 32
+  value_size: 16
+  sparsity: 0.75
